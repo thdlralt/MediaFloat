@@ -1,3 +1,4 @@
+// Modified by thdlralt for MediaFloat squircle toggle button support.
 package sw2.io.mediafloat.overlay
 
 import android.app.Notification
@@ -20,6 +21,7 @@ import sw2.io.mediafloat.media.MediaControllerCommandDispatcher
 import sw2.io.mediafloat.media.MediaSessionStateListener
 import sw2.io.mediafloat.model.MediaSessionState
 import sw2.io.mediafloat.model.OverlayRuntimeState
+import sw2.io.mediafloat.model.SquircleState
 import sw2.io.mediafloat.model.WidgetConfig
 import sw2.io.mediafloat.runtime.OverlayRuntimeCoordinator
 import sw2.io.mediafloat.runtime.OverlayRuntimeRegistry
@@ -39,7 +41,9 @@ class OverlayService : Service() {
     private var currentMediaState: MediaSessionState = MediaSessionState.Unavailable
     private var currentWidgetConfig: WidgetConfig = WidgetConfig()
     private var currentWidgetPosition = sw2.io.mediafloat.model.WidgetPosition()
+    private var currentSquircleState = SquircleState()
     private var suppressNextPositionEcho = false
+    private var suppressNextSquircleEcho = false
     private var runtimeStarted = false
     private val mediaStateListener = MediaSessionStateListener { mediaState ->
         currentMediaState = mediaState
@@ -48,27 +52,44 @@ class OverlayService : Service() {
                 OverlayViewState(
                     config = currentWidgetConfig,
                     position = currentWidgetPosition,
-                    mediaState = mediaState
+                    mediaState = mediaState,
+                    squircleState = currentSquircleState
                 )
             )
             publishShowingState()
         }
     }
     private val widgetPreferencesListener = WidgetPreferencesListener { preferencesState ->
-        if (suppressNextPositionEcho && preferencesState.position == currentWidgetPosition) {
+        val isPositionEcho = suppressNextPositionEcho &&
+            preferencesState.position == currentWidgetPosition &&
+            preferencesState.config == currentWidgetConfig &&
+            preferencesState.squircleState == currentSquircleState
+        if (isPositionEcho) {
             suppressNextPositionEcho = false
-            currentWidgetConfig = preferencesState.config
             debugLogWriter.debug(TAG, "Ignored self-originated position echo")
             return@WidgetPreferencesListener
         }
+        val isSquircleEcho = suppressNextSquircleEcho &&
+            preferencesState.squircleState == currentSquircleState &&
+            preferencesState.config == currentWidgetConfig &&
+            preferencesState.position == currentWidgetPosition
+        if (isSquircleEcho) {
+            suppressNextSquircleEcho = false
+            debugLogWriter.debug(TAG, "Ignored self-originated squircle state echo")
+            return@WidgetPreferencesListener
+        }
+        suppressNextPositionEcho = false
+        suppressNextSquircleEcho = false
         currentWidgetConfig = preferencesState.config
         currentWidgetPosition = preferencesState.position
+        currentSquircleState = preferencesState.squircleState
         if (runtimeStarted) {
             overlayHost.update(
                 OverlayViewState(
                     config = preferencesState.config,
                     position = preferencesState.position,
-                    mediaState = currentMediaState
+                    mediaState = currentMediaState,
+                    squircleState = preferencesState.squircleState
                 )
             )
             publishShowingState(position = preferencesState.position)
@@ -87,6 +108,7 @@ class OverlayService : Service() {
         widgetPreferencesRepository = appServices.widgetPreferencesRepository
         currentWidgetConfig = widgetPreferencesRepository.currentState().config
         currentWidgetPosition = widgetPreferencesRepository.currentState().position
+        currentSquircleState = widgetPreferencesRepository.currentState().squircleState
         overlayHost = WindowManagerOverlayHost(
             context = this,
             positionStore = positionStore,
@@ -96,6 +118,11 @@ class OverlayService : Service() {
                 suppressNextPositionEcho = true
                 widgetPreferencesRepository.savePosition(it)
                 publishShowingState(position = it)
+            },
+            onSquircleStateChanged = {
+                currentSquircleState = it
+                suppressNextSquircleEcho = true
+                widgetPreferencesRepository.saveSquircleState(it)
             },
             debugLogWriter = debugLogWriter
         )
@@ -119,6 +146,15 @@ class OverlayService : Service() {
             debugLogWriter.warn(TAG, "Overlay runtime blocked by readiness", blockedState.toString())
             stopSelf()
             return START_NOT_STICKY
+        }
+
+        val isExplicitStart = intent?.action == ACTION_START
+        if (!runtimeStarted && isExplicitStart && currentWidgetConfig.squircleButtonEnabled && currentWidgetConfig.startWithBarOpen) {
+            if (!currentSquircleState.isBarOpen) {
+                currentSquircleState = currentSquircleState.copy(isBarOpen = true)
+                suppressNextSquircleEcho = true
+                widgetPreferencesRepository.saveSquircleState(currentSquircleState)
+            }
         }
 
         startForegroundRuntime()
@@ -191,7 +227,8 @@ class OverlayService : Service() {
             OverlayViewState(
                 config = currentWidgetConfig,
                 position = currentWidgetPosition,
-                mediaState = currentMediaState
+                mediaState = currentMediaState,
+                squircleState = currentSquircleState
             )
         )
         publishShowingState()

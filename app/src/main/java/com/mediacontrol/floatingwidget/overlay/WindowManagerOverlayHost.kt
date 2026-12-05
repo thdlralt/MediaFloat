@@ -1,8 +1,10 @@
+// Modified by thdlralt for MediaFloat squircle toggle button support.
 package sw2.io.mediafloat.overlay
 
 import android.content.Context
 import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
+import android.provider.Settings
 import android.text.TextUtils
 import android.util.Log
 import android.view.Gravity
@@ -22,7 +24,7 @@ import sw2.io.mediafloat.model.MediaCommand
 import sw2.io.mediafloat.model.MediaArtwork
 import sw2.io.mediafloat.model.MediaSessionState
 import sw2.io.mediafloat.model.PlaybackStatus
-import sw2.io.mediafloat.model.currentTitle
+import sw2.io.mediafloat.model.SquircleState
 import sw2.io.mediafloat.model.WidgetAnchor
 import sw2.io.mediafloat.model.WidgetButton
 import sw2.io.mediafloat.model.WidgetWidthStyle
@@ -31,9 +33,6 @@ import sw2.io.mediafloat.model.WidgetOverlayAppearance
 import sw2.io.mediafloat.model.WidgetPosition
 import sw2.io.mediafloat.model.overlayAppearance
 import sw2.io.mediafloat.model.supports
-import sw2.io.mediafloat.overlay.OverlayLayoutCalculator
-import sw2.io.mediafloat.overlay.OverlayBitmapLoader
-import sw2.io.mediafloat.overlay.OverlayPresentationSpecFactory
 import kotlin.math.abs
 
 class WindowManagerOverlayHost(
@@ -41,6 +40,7 @@ class WindowManagerOverlayHost(
     private val positionStore: OverlayPositionStore,
     private val onMediaCommand: (MediaCommand) -> Unit,
     private val onPositionChanged: (WidgetPosition) -> Unit,
+    private val onSquircleStateChanged: (SquircleState) -> Unit = {},
     private val debugLogWriter: DebugLogWriter = NoOpDebugLogWriter
 ) : OverlayHost {
 
@@ -58,21 +58,14 @@ class WindowManagerOverlayHost(
     private val mediaRow by lazy { createMediaRow() }
     private val controlsRow by lazy { createControlsRow() }
     private val rootView by lazy { createRootView() }
-    private val layoutParams by lazy {
-        WindowManager.LayoutParams(
-            ViewGroup.LayoutParams.WRAP_CONTENT,
-            ViewGroup.LayoutParams.WRAP_CONTENT,
-            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
-            PixelFormat.TRANSLUCENT
-        ).apply {
-            gravity = Gravity.TOP or Gravity.START
-        }
-    }
+    private val squircleButtonView by lazy { createSquircleButton() }
+    private val layoutParams by lazy { createOverlayLayoutParams() }
+    private val squircleLayoutParams by lazy { createOverlayLayoutParams() }
     private var attached = false
+    private var attachedSquircle = false
     private var currentViewState: OverlayViewState? = null
     private var isDragging = false
+    private var isDraggingSquircle = false
     private var appliedDragHandlePlacement: DragHandlePlacement = DragHandlePlacement.Right
     private var appliedThumbnailSignature: String? = null
     private var onStopWidget: (() -> Unit)? = null
@@ -83,34 +76,102 @@ class WindowManagerOverlayHost(
 
     override fun attach(viewState: OverlayViewState) {
         currentViewState = viewState
-        updateOverlayAppearance(viewState, OverlayPresentationSpecFactory.create(viewState.config.overlayAppearance(), viewState.mediaState, viewState.config.allowLowQualityThumbnailFallback, viewState.layout.dragHandlePlacement))
-        if (!attached) {
-            rootView.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
-            val appearance = viewState.config.overlayAppearance()
-            val spec = OverlayPresentationSpecFactory.create(
-                appearance = appearance,
-                mediaState = viewState.mediaState,
-                thumbnailEnabled = viewState.config.allowLowQualityThumbnailFallback,
-                dragHandlePlacement = viewState.layout.dragHandlePlacement
-            )
-            layoutParams.width = dp(spec.metrics.totalWidthDp)
-            layoutParams.height = dp(spec.metrics.totalHeightDp)
-            applyPosition(viewState.position, spec.metrics.totalWidthDp)
-            windowManager.addView(rootView, layoutParams)
-            attached = true
-            Log.d(TAG, "Attached overlay at x=${layoutParams.x}, y=${layoutParams.y}")
-            debugLogWriter.info(TAG, "Attached overlay window", "x=${layoutParams.x} y=${layoutParams.y}")
+        if (!canDrawOverlays()) {
+            debugLogWriter.warn(TAG, "Overlay attach blocked because SYSTEM_ALERT_WINDOW is missing")
+            detach()
+            return
         }
         update(viewState)
     }
 
     override fun update(viewState: OverlayViewState) {
         currentViewState = viewState
+        if (!canDrawOverlays()) {
+            debugLogWriter.warn(TAG, "Overlay update blocked because SYSTEM_ALERT_WINDOW is missing")
+            detach()
+            return
+        }
+
+        val appearance = viewState.config.overlayAppearance()
+        val squircleEnabled = viewState.config.squircleButtonEnabled
+        val shouldShowBar = !squircleEnabled || viewState.squircleState.isBarOpen
+
+        if (squircleEnabled) {
+            syncSquircleWindow(viewState, appearance)
+        } else {
+            detachSquircle()
+        }
+
+        if (shouldShowBar) {
+            syncBarWindow(viewState, appearance, squircleEnabled)
+        } else {
+            detachBar()
+        }
+    }
+
+    override fun detach() {
+        detachBar()
+        detachSquircle()
+    }
+
+    private fun canDrawOverlays(): Boolean = Settings.canDrawOverlays(appContext)
+
+    private fun createOverlayLayoutParams(): WindowManager.LayoutParams {
+        return WindowManager.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+        }
+    }
+
+    private fun syncSquircleWindow(
+        viewState: OverlayViewState,
+        appearance: WidgetOverlayAppearance
+    ) {
+        val squircleSizePx = dp(SquircleOverlayLayoutCalculator.SQUIRCLE_SIZE_DP)
+        squircleButtonView.applyAppearance(
+            colors = appearance.colors,
+            opacity = viewState.config.opacity,
+            barOpen = viewState.squircleState.isBarOpen
+        )
+        squircleButtonView.contentDescription = appContext.getString(R.string.squircle_button_accessibility)
+        squircleLayoutParams.width = squircleSizePx
+        squircleLayoutParams.height = squircleSizePx
+        if (!isDraggingSquircle) {
+            val snapped = SquircleOverlayLayoutCalculator.squirclePositionPx(
+                anchor = viewState.squircleState.anchor,
+                yOffsetPx = dp(viewState.squircleState.yOffsetDp),
+                squircleSizePx = squircleSizePx,
+                screenWidthPx = screenWidthPx(),
+                screenHeightPx = screenHeightPx()
+            )
+            squircleLayoutParams.x = snapped.x
+            squircleLayoutParams.y = snapped.y
+        }
+        if (!attachedSquircle) {
+            windowManager.addView(squircleButtonView, squircleLayoutParams)
+            attachedSquircle = true
+            Log.d(TAG, "Attached squircle at x=${squircleLayoutParams.x}, y=${squircleLayoutParams.y}")
+            debugLogWriter.info(TAG, "Attached squircle window", "x=${squircleLayoutParams.x} y=${squircleLayoutParams.y}")
+        } else {
+            windowManager.updateViewLayout(squircleButtonView, squircleLayoutParams)
+        }
+    }
+
+    private fun syncBarWindow(
+        viewState: OverlayViewState,
+        appearance: WidgetOverlayAppearance,
+        squircleEnabled: Boolean
+    ) {
         previousButton.visibility = buttonVisibility(WidgetButton.Previous, viewState)
         playPauseButton.visibility = buttonVisibility(WidgetButton.PlayPause, viewState)
         nextButton.visibility = buttonVisibility(WidgetButton.Next, viewState)
 
-        val appearance = viewState.config.overlayAppearance()
         val spec = OverlayPresentationSpecFactory.create(
             appearance = appearance,
             mediaState = viewState.mediaState,
@@ -131,23 +192,64 @@ class WindowManagerOverlayHost(
         bindTitleStrip(spec)
         bindThumbnail(viewState, appearance, spec)
         rootView.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
-        layoutParams.width = dp(spec.metrics.totalWidthDp)
-        layoutParams.height = dp(spec.metrics.totalHeightDp)
-        applyPosition(viewState.position, spec.metrics.totalWidthDp)
-        if (attached) {
+        val barWidthPx = dp(spec.metrics.totalWidthDp)
+        val barHeightPx = dp(spec.metrics.totalHeightDp)
+        layoutParams.width = barWidthPx
+        layoutParams.height = barHeightPx
+
+        if (!isDragging) {
+            if (squircleEnabled) {
+                val placement = SquircleOverlayLayoutCalculator.computeBarPlacement(
+                    squircleX = squircleLayoutParams.x,
+                    squircleY = squircleLayoutParams.y,
+                    squircleSizePx = dp(SquircleOverlayLayoutCalculator.SQUIRCLE_SIZE_DP),
+                    barWidthPx = barWidthPx,
+                    barHeightPx = barHeightPx,
+                    gapPx = dp(SquircleOverlayLayoutCalculator.BAR_GAP_DP),
+                    screenWidthPx = screenWidthPx(),
+                    screenHeightPx = screenHeightPx()
+                )
+                layoutParams.x = placement.x
+                layoutParams.y = placement.y
+            } else {
+                applyPosition(viewState.position, spec.metrics.totalWidthDp)
+            }
+        }
+
+        if (!attached) {
+            windowManager.addView(rootView, layoutParams)
+            attached = true
+            Log.d(TAG, "Attached overlay at x=${layoutParams.x}, y=${layoutParams.y}")
+            debugLogWriter.info(TAG, "Attached overlay window", "x=${layoutParams.x} y=${layoutParams.y}")
+        } else {
             windowManager.updateViewLayout(rootView, layoutParams)
         }
     }
 
-    override fun detach() {
+    private fun detachBar() {
         if (!attached) {
             return
         }
-
         windowManager.removeView(rootView)
         attached = false
         Log.d(TAG, "Detached overlay")
         debugLogWriter.info(TAG, "Detached overlay window")
+    }
+
+    private fun detachSquircle() {
+        if (!attachedSquircle) {
+            return
+        }
+        windowManager.removeView(squircleButtonView)
+        attachedSquircle = false
+        Log.d(TAG, "Detached squircle")
+        debugLogWriter.info(TAG, "Detached squircle window")
+    }
+
+    private fun createSquircleButton(): SquircleButtonView {
+        return SquircleButtonView(appContext, ::dp).apply {
+            setOnTouchListener(SquircleTouchListener())
+        }
     }
 
     private fun createRootView(): LinearLayout {
@@ -436,8 +538,39 @@ class WindowManagerOverlayHost(
     }
 
     private fun persistCurrentPosition() {
+        val state = currentViewState
+        if (state?.config?.squircleButtonEnabled == true) {
+            val squircleSizePx = dp(SquircleOverlayLayoutCalculator.SQUIRCLE_SIZE_DP)
+            val overlayWidth = rootView.width.takeIf { it > 0 } ?: rootView.measuredWidth
+            val anchor = SquircleOverlayLayoutCalculator.snapAnchor(
+                squircleX = layoutParams.x,
+                squircleSizePx = overlayWidth,
+                screenWidthPx = screenWidthPx()
+            )
+            val snapped = SquircleOverlayLayoutCalculator.squirclePositionPx(
+                anchor = anchor,
+                yOffsetPx = layoutParams.y,
+                squircleSizePx = squircleSizePx,
+                screenWidthPx = screenWidthPx(),
+                screenHeightPx = screenHeightPx()
+            )
+            squircleLayoutParams.x = snapped.x
+            squircleLayoutParams.y = snapped.y
+            if (attachedSquircle) {
+                windowManager.updateViewLayout(squircleButtonView, squircleLayoutParams)
+            }
+            updateBarLayoutBesideSquircle()
+            persistSquircleState(
+                state.squircleState.copy(
+                    anchor = anchor,
+                    yOffsetDp = positionStore.pxToDp(snapped.y)
+                )
+            )
+            return
+        }
+
         val overlayWidth = rootView.width.takeIf { it > 0 } ?: rootView.measuredWidth
-        val screenWidth = appContext.resources.displayMetrics.widthPixels
+        val screenWidth = screenWidthPx()
         val anchor = if (layoutParams.x + overlayWidth / 2 <= screenWidth / 2) {
             WidgetAnchor.Start
         } else {
@@ -463,7 +596,134 @@ class WindowManagerOverlayHost(
         )
     }
 
+    private fun updateBarLayoutBesideSquircle() {
+        if (!attached) {
+            return
+        }
+        val barWidthPx = layoutParams.width.takeIf { it > 0 } ?: rootView.measuredWidth
+        val barHeightPx = layoutParams.height.takeIf { it > 0 } ?: rootView.measuredHeight
+        val placement = SquircleOverlayLayoutCalculator.computeBarPlacement(
+            squircleX = squircleLayoutParams.x,
+            squircleY = squircleLayoutParams.y,
+            squircleSizePx = dp(SquircleOverlayLayoutCalculator.SQUIRCLE_SIZE_DP),
+            barWidthPx = barWidthPx,
+            barHeightPx = barHeightPx,
+            gapPx = dp(SquircleOverlayLayoutCalculator.BAR_GAP_DP),
+            screenWidthPx = screenWidthPx(),
+            screenHeightPx = screenHeightPx()
+        )
+        layoutParams.x = placement.x
+        layoutParams.y = placement.y
+        windowManager.updateViewLayout(rootView, layoutParams)
+    }
+
+    private fun persistSquircleState(nextState: SquircleState) {
+        currentViewState = currentViewState?.copy(squircleState = nextState)
+        positionStore.saveSquircleState(nextState)
+        onSquircleStateChanged(nextState)
+        debugLogWriter.debug(
+            TAG,
+            "Persisted squircle state",
+            "anchor=${nextState.anchor.name} yOffsetDp=${nextState.yOffsetDp} isBarOpen=${nextState.isBarOpen}"
+        )
+    }
+
+    private fun screenWidthPx(): Int = appContext.resources.displayMetrics.widthPixels
+
+    private fun screenHeightPx(): Int = appContext.resources.displayMetrics.heightPixels
+
     private fun dp(value: Int): Int = positionStore.dpToPx(value)
+
+    private inner class SquircleTouchListener : View.OnTouchListener {
+        private var initialX = 0
+        private var initialY = 0
+        private var initialTouchX = 0f
+        private var initialTouchY = 0f
+        private var hasMovedPastTapSlop = false
+
+        override fun onTouch(view: View, event: MotionEvent): Boolean {
+            val squircleSizePx = dp(SquircleOverlayLayoutCalculator.SQUIRCLE_SIZE_DP)
+            val maxX = (screenWidthPx() - squircleSizePx).coerceAtLeast(0)
+            val maxY = (screenHeightPx() - squircleSizePx).coerceAtLeast(0)
+
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    isDraggingSquircle = true
+                    hasMovedPastTapSlop = false
+                    initialX = squircleLayoutParams.x
+                    initialY = squircleLayoutParams.y
+                    initialTouchX = event.rawX
+                    initialTouchY = event.rawY
+                    return true
+                }
+
+                MotionEvent.ACTION_MOVE -> {
+                    val deltaX = event.rawX - initialTouchX
+                    val deltaY = event.rawY - initialTouchY
+                    if (!hasMovedPastTapSlop && (abs(deltaX) > touchSlop || abs(deltaY) > touchSlop)) {
+                        hasMovedPastTapSlop = true
+                    }
+                    if (hasMovedPastTapSlop) {
+                        squircleLayoutParams.x = (initialX + deltaX.toInt()).coerceIn(0, maxX)
+                        squircleLayoutParams.y = (initialY + deltaY.toInt()).coerceIn(0, maxY)
+                        if (attachedSquircle) {
+                            windowManager.updateViewLayout(squircleButtonView, squircleLayoutParams)
+                        }
+                        updateBarLayoutBesideSquircle()
+                    }
+                    return true
+                }
+
+                MotionEvent.ACTION_UP -> {
+                    try {
+                        if (hasMovedPastTapSlop) {
+                            val anchor = SquircleOverlayLayoutCalculator.snapAnchor(
+                                squircleX = squircleLayoutParams.x,
+                                squircleSizePx = squircleSizePx,
+                                screenWidthPx = screenWidthPx()
+                            )
+                            val snapped = SquircleOverlayLayoutCalculator.squirclePositionPx(
+                                anchor = anchor,
+                                yOffsetPx = squircleLayoutParams.y,
+                                squircleSizePx = squircleSizePx,
+                                screenWidthPx = screenWidthPx(),
+                                screenHeightPx = screenHeightPx()
+                            )
+                            squircleLayoutParams.x = snapped.x
+                            squircleLayoutParams.y = snapped.y
+                            if (attachedSquircle) {
+                                windowManager.updateViewLayout(squircleButtonView, squircleLayoutParams)
+                            }
+                            updateBarLayoutBesideSquircle()
+                            val current = currentViewState?.squircleState ?: SquircleState()
+                            persistSquircleState(
+                                current.copy(
+                                    anchor = anchor,
+                                    yOffsetDp = positionStore.pxToDp(snapped.y)
+                                )
+                            )
+                        } else {
+                            view.performClick()
+                            val current = currentViewState?.squircleState ?: SquircleState()
+                            val nextState = current.copy(isBarOpen = !current.isBarOpen)
+                            persistSquircleState(nextState)
+                            currentViewState?.let { update(it) }
+                        }
+                    } finally {
+                        isDraggingSquircle = false
+                    }
+                    return true
+                }
+
+                MotionEvent.ACTION_CANCEL -> {
+                    isDraggingSquircle = false
+                    currentViewState?.let { update(it) }
+                    return true
+                }
+            }
+            return false
+        }
+    }
 
     private inner class DragTouchListener : View.OnTouchListener {
         private var initialX = 0

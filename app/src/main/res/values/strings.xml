@@ -1,3 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Modified by thdlralt for MediaFloat squircle toggle button support -->
 <resources>
     <string name="app_name">MediaFloat</string>
     <string name="media_listener_service_label">Media session access</string>
@@ -120,6 +122,12 @@
     <string name="persistent_overlay_detail">Keep the runtime preference aligned with the saved widget configuration.</string>
     <string name="low_quality_thumbnail_fallback_title">Show thumbnails</string>
     <string name="low_quality_thumbnail_fallback_detail">Display available media artwork next to the floating bar.</string>
+    <string name="squircle_settings_title">Floating squircle button</string>
+    <string name="squircle_button_title">Enable squircle button</string>
+    <string name="squircle_button_detail">Show a draggable squircle music button that opens and closes the control bar on tap.</string>
+    <string name="squircle_button_accessibility">Toggle floating media controls</string>
+    <string name="start_with_bar_open_title">Start with bar open</string>
+    <string name="start_with_bar_open_detail">Open the control bar automatically when starting the overlay in squircle mode.</string>
     <string name="sidebar_side_title">Sidebar side</string>
     <string name="edge_offset_title">Edge offset</string>
     <string name="edge_offset_detail">Keep the widget slightly away from the screen edge.</string>

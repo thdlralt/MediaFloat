@@ -1,3 +1,4 @@
+// Modified by thdlralt for MediaFloat squircle toggle button support.
 package sw2.io.mediafloat.ui
 
 import android.content.Context
@@ -90,6 +91,7 @@ import sw2.io.mediafloat.model.WidgetWidthStyle
 import sw2.io.mediafloat.model.currentTitle
 import sw2.io.mediafloat.model.overlayAppearance
 import sw2.io.mediafloat.model.supports
+import sw2.io.mediafloat.overlay.SquircleShape
 import sw2.io.mediafloat.overlay.bodyWidthDp
 import sw2.io.mediafloat.overlay.resolveOverlayThumbnailPresentation
 import sw2.io.mediafloat.runtime.RuntimeStatusFormatter
@@ -179,6 +181,8 @@ fun AppShell(
     onSetPersistentOverlayEnabled: (Boolean) -> Unit = {},
     onSetLowQualityThumbnailFallbackEnabled: (Boolean) -> Unit = {},
     onSetTripleTapToToggle: (Boolean) -> Unit = {},
+    onSetSquircleButtonEnabled: (Boolean) -> Unit = {},
+    onSetStartWithBarOpen: (Boolean) -> Unit = {},
     onStartOverlay: () -> Unit = {},
     onStopOverlay: () -> Unit = {},
     onDispatchPrevious: () -> Unit = {},
@@ -277,6 +281,8 @@ fun AppShell(
                             onSetPersistentOverlayEnabled = onSetPersistentOverlayEnabled,
                             onSetLowQualityThumbnailFallbackEnabled = onSetLowQualityThumbnailFallbackEnabled,
                             onSetTripleTapToToggle = onSetTripleTapToToggle,
+                            onSetSquircleButtonEnabled = onSetSquircleButtonEnabled,
+                            onSetStartWithBarOpen = onSetStartWithBarOpen,
                             onStartOverlay = onStartOverlay,
                             onStopOverlay = onStopOverlay,
                             onDispatchPrevious = onDispatchPrevious,
@@ -324,6 +330,8 @@ fun AppShell(
                             onSetPersistentOverlayEnabled = onSetPersistentOverlayEnabled,
                             onSetLowQualityThumbnailFallbackEnabled = onSetLowQualityThumbnailFallbackEnabled,
                             onSetTripleTapToToggle = onSetTripleTapToToggle,
+                            onSetSquircleButtonEnabled = onSetSquircleButtonEnabled,
+                            onSetStartWithBarOpen = onSetStartWithBarOpen,
                             onStartOverlay = onStartOverlay,
                             onStopOverlay = onStopOverlay,
                             onDispatchPrevious = onDispatchPrevious,
@@ -495,6 +503,8 @@ private fun SectionContent(
     onSetPersistentOverlayEnabled: (Boolean) -> Unit,
     onSetLowQualityThumbnailFallbackEnabled: (Boolean) -> Unit,
     onSetTripleTapToToggle: (Boolean) -> Unit,
+    onSetSquircleButtonEnabled: (Boolean) -> Unit,
+    onSetStartWithBarOpen: (Boolean) -> Unit,
     onStartOverlay: () -> Unit,
     onStopOverlay: () -> Unit,
     onDispatchPrevious: () -> Unit,
@@ -545,6 +555,8 @@ private fun SectionContent(
                     onSetHorizontalOffsetPreset = onSetHorizontalOffsetPreset,
                     onSetLowQualityThumbnailFallbackEnabled = onSetLowQualityThumbnailFallbackEnabled,
                     onSetTripleTapToToggle = onSetTripleTapToToggle,
+                    onSetSquircleButtonEnabled = onSetSquircleButtonEnabled,
+                    onSetStartWithBarOpen = onSetStartWithBarOpen,
                     onStartOverlay = onStartOverlay,
                     onStopOverlay = onStopOverlay,
                     wideLayout = wideLayout
@@ -645,6 +657,8 @@ private fun SettingsScreen(
     onSetHorizontalOffsetPreset: (Int) -> Unit,
     onSetLowQualityThumbnailFallbackEnabled: (Boolean) -> Unit,
     onSetTripleTapToToggle: (Boolean) -> Unit,
+    onSetSquircleButtonEnabled: (Boolean) -> Unit,
+    onSetStartWithBarOpen: (Boolean) -> Unit,
     onStartOverlay: () -> Unit,
     onStopOverlay: () -> Unit,
     wideLayout: Boolean
@@ -698,6 +712,12 @@ private fun SettingsScreen(
                     enabled = widgetConfigState.config.tripleTapToToggle,
                     onSetEnabled = onSetTripleTapToToggle
                 )
+                SquircleSettingsCard(
+                    squircleButtonEnabled = widgetConfigState.config.squircleButtonEnabled,
+                    startWithBarOpen = widgetConfigState.config.startWithBarOpen,
+                    onSetSquircleButtonEnabled = onSetSquircleButtonEnabled,
+                    onSetStartWithBarOpen = onSetStartWithBarOpen
+                )
             }
         }
     } else {
@@ -740,6 +760,12 @@ private fun SettingsScreen(
         TripleTapToggleCard(
             enabled = widgetConfigState.config.tripleTapToToggle,
             onSetEnabled = onSetTripleTapToToggle
+        )
+        SquircleSettingsCard(
+            squircleButtonEnabled = widgetConfigState.config.squircleButtonEnabled,
+            startWithBarOpen = widgetConfigState.config.startWithBarOpen,
+            onSetSquircleButtonEnabled = onSetSquircleButtonEnabled,
+            onSetStartWithBarOpen = onSetStartWithBarOpen
         )
     }
 }
@@ -2412,6 +2438,104 @@ private fun TripleTapToggleCard(
                 onCheckedChange = onSetEnabled
             )
         }
+    }
+}
+
+@Composable
+private fun SquircleSettingsCard(
+    squircleButtonEnabled: Boolean,
+    startWithBarOpen: Boolean,
+    onSetSquircleButtonEnabled: (Boolean) -> Unit,
+    onSetStartWithBarOpen: (Boolean) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Card(
+        modifier = modifier.fillMaxWidth(),
+        shape = PanelShape,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+    ) {
+        Column(
+            modifier = Modifier.padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(32.dp)
+                        .clip(SquircleShape())
+                        .background(MaterialTheme.colorScheme.primaryContainer),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "\u266B",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                    )
+                }
+                Text(
+                    text = stringResource(id = R.string.squircle_settings_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+            SwitchSettingRow(
+                title = stringResource(id = R.string.squircle_button_title),
+                detail = stringResource(id = R.string.squircle_button_detail),
+                checked = squircleButtonEnabled,
+                onCheckedChange = onSetSquircleButtonEnabled,
+                switchTestTag = "squircle-button-toggle"
+            )
+            HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
+            SwitchSettingRow(
+                title = stringResource(id = R.string.start_with_bar_open_title),
+                detail = stringResource(id = R.string.start_with_bar_open_detail),
+                checked = startWithBarOpen,
+                enabled = squircleButtonEnabled,
+                onCheckedChange = onSetStartWithBarOpen,
+                switchTestTag = "start-with-bar-open-toggle"
+            )
+        }
+    }
+}
+
+@Composable
+private fun SwitchSettingRow(
+    title: String,
+    detail: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    switchTestTag: String,
+    enabled: Boolean = true
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Medium
+            )
+            Text(
+                text = detail,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Switch(
+            checked = checked,
+            enabled = enabled,
+            onCheckedChange = onCheckedChange,
+            modifier = Modifier.testTag(switchTestTag)
+        )
     }
 }
 

@@ -1,3 +1,4 @@
+// Modified by thdlralt for MediaFloat squircle toggle button support.
 package sw2.io.mediafloat.widget
 
 import android.content.Context
@@ -63,6 +64,14 @@ class WidgetConfigStore(
             tripleTapToToggle = storage.getBoolean(
                 KEY_TRIPLE_TAP_TO_TOGGLE,
                 WidgetConfig().tripleTapToToggle
+            ),
+            squircleButtonEnabled = storage.getBoolean(
+                KEY_SQUIRCLE_BUTTON_ENABLED,
+                WidgetConfig().squircleButtonEnabled
+            ),
+            startWithBarOpen = storage.getBoolean(
+                KEY_START_WITH_BAR_OPEN,
+                WidgetConfig().startWithBarOpen
             )
         )
     }
@@ -78,6 +87,8 @@ class WidgetConfigStore(
             putBoolean(KEY_PERSISTENT_OVERLAY_ENABLED, config.persistentOverlayEnabled)
             putBoolean(KEY_ALLOW_LOW_QUALITY_THUMBNAIL_FALLBACK, config.allowLowQualityThumbnailFallback)
             putBoolean(KEY_TRIPLE_TAP_TO_TOGGLE, config.tripleTapToToggle)
+            putBoolean(KEY_SQUIRCLE_BUTTON_ENABLED, config.squircleButtonEnabled)
+            putBoolean(KEY_START_WITH_BAR_OPEN, config.startWithBarOpen)
         }
     }
 
@@ -96,6 +107,8 @@ class WidgetConfigStore(
         const val KEY_PERSISTENT_OVERLAY_ENABLED = "persistent_overlay_enabled"
         const val KEY_ALLOW_LOW_QUALITY_THUMBNAIL_FALLBACK = "allow_low_quality_thumbnail_fallback"
         const val KEY_TRIPLE_TAP_TO_TOGGLE = "triple_tap_to_toggle"
+        const val KEY_SQUIRCLE_BUTTON_ENABLED = "squircle_button_enabled"
+        const val KEY_START_WITH_BAR_OPEN = "start_with_bar_open"
     }
 }
 

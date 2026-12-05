@@ -1,3 +1,4 @@
+// Modified by thdlralt for MediaFloat squircle toggle button support.
 package sw2.io.mediafloat
 
 import android.content.Context
@@ -108,6 +109,8 @@ class MainActivity : AppCompatActivity() {
                     onSetPersistentOverlayEnabled = ::setPersistentOverlayEnabled,
                     onSetLowQualityThumbnailFallbackEnabled = ::setThumbnailEnabled,
                     onSetTripleTapToToggle = ::setTripleTapToToggle,
+                    onSetSquircleButtonEnabled = ::setSquircleButtonEnabled,
+                    onSetStartWithBarOpen = ::setStartWithBarOpen,
                     onStartOverlay = ::startOverlay,
                     onStopOverlay = ::stopOverlay,
                     onDispatchPrevious = ::dispatchPrevious,
@@ -198,6 +201,14 @@ class MainActivity : AppCompatActivity() {
 
     private fun setTripleTapToToggle(enabled: Boolean) {
         widgetConfigStateHolder.setTripleTapToToggle(enabled)
+    }
+
+    private fun setSquircleButtonEnabled(enabled: Boolean) {
+        widgetConfigStateHolder.setSquircleButtonEnabled(enabled)
+    }
+
+    private fun setStartWithBarOpen(enabled: Boolean) {
+        widgetConfigStateHolder.setStartWithBarOpen(enabled)
     }
 
     private fun setHorizontalOffsetPreset(xOffsetDp: Int) {

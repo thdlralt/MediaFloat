@@ -1,3 +1,4 @@
+// Modified by thdlralt for MediaFloat squircle toggle button support.
 package sw2.io.mediafloat.model
 
 enum class WidgetButton {
@@ -44,6 +45,12 @@ data class WidgetPosition(
     val yOffsetDp: Int = 160
 )
 
+data class SquircleState(
+    val anchor: WidgetAnchor = WidgetAnchor.End,
+    val yOffsetDp: Int = 160,
+    val isBarOpen: Boolean = false
+)
+
 data class WidgetLayout(
     val visibleButtons: Set<WidgetButton>,
     val dragHandlePlacement: DragHandlePlacement = DragHandlePlacement.Right
@@ -83,7 +90,9 @@ data class WidgetConfig(
     val opacity: Float = 1f,
     val persistentOverlayEnabled: Boolean = true,
     val allowLowQualityThumbnailFallback: Boolean = false,
-    val tripleTapToToggle: Boolean = false
+    val tripleTapToToggle: Boolean = false,
+    val squircleButtonEnabled: Boolean = true,
+    val startWithBarOpen: Boolean = false
 )
 
 data class WidgetOverlaySizing(

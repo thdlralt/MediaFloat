@@ -1,3 +1,4 @@
+// Modified by thdlralt for MediaFloat squircle toggle button support.
 package sw2.io.mediafloat.state
 
 import sw2.io.mediafloat.model.WidgetButton
@@ -71,6 +72,14 @@ class WidgetConfigStateHolder(
 
     fun setTripleTapToToggle(enabled: Boolean) {
         repository.saveConfig(currentState().config.copy(tripleTapToToggle = enabled))
+    }
+
+    fun setSquircleButtonEnabled(enabled: Boolean) {
+        repository.saveConfig(currentState().config.copy(squircleButtonEnabled = enabled))
+    }
+
+    fun setStartWithBarOpen(enabled: Boolean) {
+        repository.saveConfig(currentState().config.copy(startWithBarOpen = enabled))
     }
 
     fun savePosition(position: WidgetPosition) {

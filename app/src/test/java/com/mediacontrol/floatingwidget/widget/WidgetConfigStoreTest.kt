@@ -1,3 +1,4 @@
+// Modified by thdlralt for MediaFloat squircle toggle button support.
 package sw2.io.mediafloat.widget
 
 import sw2.io.mediafloat.model.WidgetButton
@@ -23,7 +24,9 @@ class WidgetConfigStoreTest {
             widthStyle = WidgetWidthStyle.Wide,
             themePreset = WidgetThemePreset.Pink,
             persistentOverlayEnabled = false,
-            allowLowQualityThumbnailFallback = true
+            allowLowQualityThumbnailFallback = true,
+            squircleButtonEnabled = false,
+            startWithBarOpen = true
         )
 
         store.save(expected)

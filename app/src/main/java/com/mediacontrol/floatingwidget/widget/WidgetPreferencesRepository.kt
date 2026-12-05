@@ -1,14 +1,17 @@
+// Modified by thdlralt for MediaFloat squircle toggle button support.
 package sw2.io.mediafloat.widget
 
 import sw2.io.mediafloat.debug.DebugLogWriter
 import sw2.io.mediafloat.debug.NoOpDebugLogWriter
+import sw2.io.mediafloat.model.SquircleState
 import sw2.io.mediafloat.model.WidgetConfig
 import sw2.io.mediafloat.model.WidgetPosition
 import sw2.io.mediafloat.overlay.OverlayPositionStore
 
 data class WidgetPreferencesState(
     val config: WidgetConfig,
-    val position: WidgetPosition
+    val position: WidgetPosition,
+    val squircleState: SquircleState = SquircleState()
 )
 
 fun interface WidgetPreferencesListener {
@@ -66,6 +69,22 @@ class WidgetPreferencesRepository(
     }
 
     @Synchronized
+    fun saveSquircleState(squircleState: SquircleState) {
+        if (state.squircleState == squircleState) {
+            debugLogWriter.debug(TAG, "Skipped squircle state save because nothing changed")
+            return
+        }
+        positionStore.saveSquircleState(squircleState)
+        state = state.copy(squircleState = squircleState)
+        debugLogWriter.debug(
+            TAG,
+            "Saved squircle state",
+            "anchor=${squircleState.anchor.name} yOffsetDp=${squircleState.yOffsetDp} isBarOpen=${squircleState.isBarOpen}"
+        )
+        notifyListeners()
+    }
+
+    @Synchronized
     fun reload() {
         state = loadState()
         notifyListeners()
@@ -74,7 +93,8 @@ class WidgetPreferencesRepository(
     private fun loadState(): WidgetPreferencesState {
         return WidgetPreferencesState(
             config = configStore.load(),
-            position = positionStore.load()
+            position = positionStore.load(),
+            squircleState = positionStore.loadSquircleState()
         )
     }
 
